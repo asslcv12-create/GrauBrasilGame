@@ -98,6 +98,15 @@ class MainActivity : Activity() {
         private var nitro = false
         private var showOwnerPanel = false
         private var stars = 0
+        private var trafficEnabled = true
+        private var trafficOffset = 0f
+        private var weatherMode = 0
+        private var nightMode = false
+        private var garageLevel = 1
+        private var distanceKm = 0f
+        private var fuel = 100f
+        private var bestCombo = 0
+        private var crashFlash = 0f
         private val missions = listOf("Faça 3 graus", "Alcance 120 km/h", "Passeie por 30 segundos", "Faça 5 graus sem cair", "Fuja da polícia")
         private var roadOffset = 0f
         private var last = System.currentTimeMillis()
@@ -114,12 +123,23 @@ class MainActivity : Activity() {
             val dt = ((now - last).coerceAtMost(50L)) / 1000f
             last = now
             if (speed > 0) roadOffset = (roadOffset + speed * dt * 1.6f) % 150f
+            if (speed > 0) {
+                distanceKm += speed * dt / 3600f
+                fuel = (fuel - speed * dt * 0.0009f).coerceAtLeast(0f)
+                trafficOffset = (trafficOffset + speed * dt * 1.2f) % 900f
+            }
+            if (crashFlash > 0f) crashFlash = (crashFlash - dt).coerceAtLeast(0f)
+            if (fuel <= 0f) speed = 0f
             engineAudio.setSpeed(speed)
             drawWorld(c, w, h)
+            drawTraffic(c, w, h)
+            drawStreetDetails(c, w, h)
             drawPlayer(c, w, h)
             drawHud(c, w, h)
             drawControls(c, w, h)
             drawExtraEffects(c, w, h)
+            drawWeather(c, w, h)
+            drawDashboard(c, w, h)
             if (wheelie && speed > 0) { points += (dt * speed / 30f).toInt(); if (missionActive && (missionIndex == 0 || missionIndex == 3)) missionProgress++ }
             if (missionActive && missionIndex == 1 && speed >= 120f) missionProgress++
             if (missionActive && missionIndex == 2) missionProgress++
@@ -263,10 +283,84 @@ class MainActivity : Activity() {
             }
         }
 
+
+        private fun drawTraffic(c: Canvas, w: Float, h: Float) {
+            if (!trafficEnabled) return
+            for (i in 0..3) {
+                val lane = if (i % 2 == 0) w * .36f else w * .64f
+                val yy = h * .58f + ((i * 245f + trafficOffset) % (h * .48f))
+                val scale = .45f + ((yy / h) * .75f)
+                val cw = 46f * scale; val ch = 76f * scale
+                p.color = listOf(Color.rgb(30,110,190),Color.rgb(210,55,45),Color.rgb(235,190,45),Color.rgb(225,225,225))[i]
+                c.drawRoundRect(lane-cw/2,yy-ch/2,lane+cw/2,yy+ch/2,9f*scale,9f*scale,p)
+                p.color = Color.rgb(35,55,70)
+                c.drawRoundRect(lane-cw*.36f,yy-ch*.32f,lane+cw*.36f,yy-ch*.02f,5f*scale,5f*scale,p)
+                p.color = Color.rgb(255,235,160)
+                c.drawCircle(lane-cw*.3f,yy+ch*.38f,3f*scale,p); c.drawCircle(lane+cw*.3f,yy+ch*.38f,3f*scale,p)
+                p.color = Color.BLACK
+                c.drawCircle(lane-cw*.55f,yy-ch*.2f,5f*scale,p); c.drawCircle(lane+cw*.55f,yy-ch*.2f,5f*scale,p)
+            }
+        }
+
+        private fun drawStreetDetails(c: Canvas, w: Float, h: Float) {
+            for (i in 0..5) {
+                val x = if(i%2==0) w*.04f else w*.96f
+                val yy = h*(.43f+i*.105f) - (roadOffset*.22f)
+                p.color=Color.rgb(45,48,53); p.strokeWidth=5f
+                c.drawLine(x,yy,x,yy-72f,p)
+                p.color=Color.rgb(255,225,150); c.drawCircle(x,yy-75f,9f,p)
+                p.color=Color.argb(45,255,235,170); c.drawCircle(x,yy-75f,25f,p)
+                val sx=if(i%2==0) x+7f else x-82f
+                p.color=listOf(Color.rgb(190,45,45),Color.rgb(35,90,160),Color.rgb(35,125,75))[i%3]
+                c.drawRoundRect(sx,yy-42f,sx+75f,yy-19f,4f,4f,p)
+                p.color=Color.WHITE; p.textSize=10f
+                c.drawText(listOf("OFICINA","LANCHES","MERCADO")[i%3],sx+5f,yy-27f,p)
+            }
+            for(i in 0..4) {
+                val x=w*(.13f+i*.18f); val yy=h*(.57f+(i%2)*.045f)
+                p.color=Color.rgb(45,55,70); c.drawCircle(x,yy-17f,7f,p)
+                p.color=listOf(Color.RED,Color.YELLOW,Color.CYAN,Color.MAGENTA)[i%4]
+                c.drawRoundRect(x-6f,yy-10f,x+6f,yy+12f,4f,4f,p)
+                p.color=Color.rgb(220,180,145); c.drawLine(x,yy-2f,x-9f,yy-12f,p); c.drawLine(x,yy-2f,x+9f,yy-12f,p)
+            }
+        }
+
+        private fun drawWeather(c: Canvas, w: Float, h: Float) {
+            when(weatherMode) {
+                1 -> {
+                    p.color=Color.argb(95,70,95,125); c.drawRect(0f,0f,w,h,p)
+                    p.color=Color.argb(125,190,220,245); p.strokeWidth=2f
+                    for(i in 0..65) { val x=(i*71f+roadOffset*1.7f)%w; val y=(i*43f+roadOffset*2.3f)%h; c.drawLine(x,y,x-12f,y+28f,p) }
+                }
+                2 -> { p.color=Color.argb(65,220,225,225); c.drawRect(0f,h*.25f,w,h,p) }
+                3 -> { p.color=Color.argb(55,255,125,35); c.drawRect(0f,0f,w,h,p) }
+            }
+            if(nightMode) {
+                p.color=Color.argb(145,5,12,35); c.drawRect(0f,0f,w,h,p)
+                p.color=Color.rgb(255,240,170); c.drawCircle(w*.82f,h*.13f,25f,p)
+                p.color=Color.argb(45,255,245,190); c.drawCircle(w*.82f,h*.13f,48f,p)
+            }
+        }
+
+        private fun drawDashboard(c: Canvas, w: Float, h: Float) {
+            val cx=w*.86f; val cy=h*.30f; val radius=h*.075f
+            p.color=Color.argb(210,8,14,22); c.drawCircle(cx,cy,radius,p)
+            p.color=Color.rgb(90,100,110); p.style=Paint.Style.STROKE; p.strokeWidth=4f
+            c.drawCircle(cx,cy,radius*.82f,p); p.style=Paint.Style.FILL
+            p.color=Color.WHITE; p.textSize=12f; p.textAlign=Paint.Align.CENTER
+            c.drawText("KM/H",cx,cy-radius*.25f,p)
+            p.color=Color.rgb(255,205,55); p.textSize=radius*.55f
+            c.drawText(speed.toInt().toString(),cx,cy+radius*.38f,p)
+            p.textAlign=Paint.Align.LEFT
+            p.color=Color.argb(190,10,18,28); c.drawRoundRect(w*.72f,h*.40f,w*.98f,h*.46f,10f,10f,p)
+            p.color=Color.WHITE; p.textSize=12f; c.drawText("MELHOR GRAU: $bestCombo",w*.735f,h*.438f,p)
+        }
+
         private fun drawExtraEffects(c: Canvas, w: Float, h: Float) {
             if (nitro) { p.color = Color.argb(100,40,190,255); c.drawCircle(w*.5f,h*.88f,h*.12f,p); p.color = Color.rgb(120,225,255); p.strokeWidth=h*.008f; c.drawLine(w*.42f,h*.88f,w*.30f,h*.93f,p); c.drawLine(w*.58f,h*.88f,w*.70f,h*.93f,p) }
             if (speed > 100f) { p.color=Color.argb(85,255,255,255); for(i in 0..12) { val x=(i*w/13f+roadOffset*2f)%w; c.drawLine(x,h*.68f,x-18f,h*.78f,p) } }
             if (admin) { p.color=Color.argb(35,255,215,0); c.drawRect(0f,0f,w,h,p) }
+            if (crashFlash > 0f) { p.color=Color.argb((crashFlash * 110).toInt(),255,35,20); c.drawRect(0f,0f,w,h,p) }
         }
 
         private fun drawHud(c: Canvas, w: Float, h: Float) {
@@ -282,6 +376,8 @@ class MainActivity : Activity() {
             p.color=Color.rgb(255,210,55); p.textSize=h*.027f; c.drawText("MISSÃO ESPECIAL ${missionIndex+1}/5",w*.345f,h*.16f,p)
             p.color=Color.WHITE; p.textSize=h*.023f; c.drawText(if(missionActive) missions[missionIndex] else "Toque em MISSÃO para começar",w*.345f,h*.195f,p)
             p.color=Color.rgb(90,220,145); c.drawRoundRect(w*.345f,h*.21f,w*.345f+(w*.29f)*(missionProgress.coerceAtMost(100)/100f),h*.225f,8f,8f,p)
+            p.color=Color.WHITE; p.textSize=13f
+            c.drawText("Combustível ${fuel.toInt()}%  •  ${"%.2f".format(distanceKm)} km  •  Garagem Lv.$garageLevel",148f,124f,p)
             if(showOwnerPanel && admin) { p.color=Color.argb(240,8,15,25); c.drawRoundRect(w*.68f,h*.31f,w*.985f,h*.59f,18f,18f,p); p.color=Color.YELLOW; p.textSize=h*.03f; c.drawText("PAINEL DO DONO",w*.70f,h*.355f,p); p.color=Color.WHITE; p.textSize=h*.024f; c.drawText("Dinheiro: R$ $money",w*.70f,h*.40f,p); c.drawText("Velocidade livre: 180 km/h",w*.70f,h*.445f,p); c.drawText("Poderes especiais habilitados",w*.70f,h*.49f,p); c.drawText("Estrelas: $stars",w*.70f,h*.535f,p) }
         }
 
@@ -291,6 +387,10 @@ class MainActivity : Activity() {
             addButton(c, "MOTO", 145f, top, 215f, top + 38f)
             addButton(c, "CARRO", 220f, top, 295f, top + 38f)
             addButton(c, "CAPACETE", 300f, top, 395f, top + 38f)
+            addButton(c, "CLIMA", 635f, top + 45f, 710f, top + 82f)
+            addButton(c, "NOITE", 718f, top + 45f, 793f, top + 82f)
+            addButton(c, "TRÂNSITO", 801f, top + 45f, 895f, top + 82f)
+            addButton(c, "GARAGEM", 903f, top + 45f, 995f, top + 82f)
             addButton(c, "CNH", 400f, top, 455f, top + 38f)
             addButton(c, "POLICIA", 460f, top, 545f, top + 38f)
             addButton(c, "DONO", 550f, top, 625f, top + 38f)
@@ -319,13 +419,17 @@ class MainActivity : Activity() {
             val hit = buttons.entries.firstOrNull { it.value.contains(e.x, e.y) }?.key
             if (e.action == MotionEvent.ACTION_DOWN || e.action == MotionEvent.ACTION_MOVE) {
                 when (hit) {
-                    "ACELERAR" -> speed = (speed + 2f).coerceAtMost(180f)
+                    "ACELERAR" -> { if(fuel>0f) speed = (speed + 2f + garageLevel*0.15f).coerceAtMost(if(admin) 260f else 180f) }
                     "FREIO" -> speed = max(0f, speed - 6f)
                     "ESQ" -> steer = -1f
                     "DIR" -> steer = 1f
                     "GRAU" -> if (vehicleType == "MOTO" && speed > 5f) { wheelie = true; points += 1 }
                     "MISSÃO" -> { missionIndex=(missionIndex+1)%missions.size; missionProgress=0; missionActive=true; Toast.makeText(context,"Missão: ${missions[missionIndex]}",Toast.LENGTH_SHORT).show() }
                     "NITRO" -> { nitro=!nitro; if(nitro) speed=(speed+45f).coerceAtMost(220f) }
+                    "CLIMA" -> { weatherMode=(weatherMode+1)%4; Toast.makeText(context, listOf("Tempo limpo","Chuva","Neblina","Pôr do sol")[weatherMode],Toast.LENGTH_SHORT).show() }
+                    "NOITE" -> { nightMode=!nightMode }
+                    "TRÂNSITO" -> { trafficEnabled=!trafficEnabled }
+                    "GARAGEM" -> { if(money>=1500*garageLevel) { money-=1500*garageLevel; garageLevel++; Toast.makeText(context,"Garagem melhorada para nível $garageLevel",Toast.LENGTH_SHORT).show() } else Toast.makeText(context,"Dinheiro insuficiente para melhorar",Toast.LENGTH_SHORT).show() }
                     "PAINEL" -> { showOwnerPanel=!showOwnerPanel }
                     "+GRANA" -> { if(admin) { money+=100000; stars+=10; Toast.makeText(context,"Bônus do dono aplicado!",Toast.LENGTH_SHORT).show() } }
                     "MOTO" -> { vehicleType = "MOTO"; speed = 0f }
