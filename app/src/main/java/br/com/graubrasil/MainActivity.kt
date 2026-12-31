@@ -77,7 +77,7 @@ class MainActivity : Activity() {
                 p.color = listOf(Color.rgb(218,130,91), Color.rgb(235,190,125), Color.rgb(95,150,170), Color.rgb(224,220,190))[i % 4]
                 c.drawRect(x, y, x + w * .055f, y + h * .16f, p)
                 p.color = Color.rgb(65, 55, 48)
-                c.strokeWidth = 2f
+                p.strokeWidth = 2f
                 c.drawRect(x, y, x + w * .055f, y + h * .16f, p)
                 p.color = Color.rgb(45, 75, 95)
                 c.drawRect(x + w * .012f, y + h * .035f, x + w * .027f, y + h * .075f, p)
