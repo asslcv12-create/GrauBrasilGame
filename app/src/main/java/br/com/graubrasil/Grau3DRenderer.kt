@@ -10,6 +10,8 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.sin
 
+object Grau3DState { @Volatile var speed=0f; @Volatile var steering=0f; @Volatile var wheelie=false }
+
 class Grau3DRenderer : GLSurfaceView.Renderer {
     @Volatile var speed = 0f
     @Volatile var steering = 0f
@@ -57,6 +59,7 @@ class Grau3DRenderer : GLSurfaceView.Renderer {
         Matrix.perspectiveM(projection,0,62f,width.toFloat()/height.coerceAtLeast(1),0.1f,120f)
     }
     override fun onDrawFrame(gl:GL10?) {
+        speed=Grau3DState.speed; steering=Grau3DState.steering; wheelie=Grau3DState.wheelie
         frame+=0.016f*(1f+speed/45f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
