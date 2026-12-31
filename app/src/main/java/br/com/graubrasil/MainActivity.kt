@@ -13,6 +13,8 @@ import android.media.AudioTrack
 import kotlin.concurrent.thread
 import android.view.MotionEvent
 import android.view.View
+import android.opengl.GLSurfaceView
+import android.widget.FrameLayout
 import android.widget.Toast
 import kotlin.math.max
 
@@ -73,7 +75,17 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
         engineAudio.start()
-        setContentView(GameView())
+        val root = FrameLayout(this)
+        val scene3D = GLSurfaceView(this)
+        scene3D.setEGLContextClientVersion(2)
+        scene3D.setRenderer(Grau3DRenderer())
+        scene3D.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        scene3D.setZOrderMediaOverlay(true)
+        root.addView(scene3D, FrameLayout.LayoutParams(-1, -1))
+        val controls = GameView()
+        controls.setBackgroundColor(Color.TRANSPARENT)
+        root.addView(controls, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
     }
 
     inner class GameView : View(this@MainActivity) {
@@ -143,10 +155,10 @@ class MainActivity : Activity() {
             if (xp >= playerLevel * 500) { xp -= playerLevel * 500; playerLevel++; money += 750; Toast.makeText(context, "Nível $playerLevel alcançado! +R$ 750", Toast.LENGTH_SHORT).show() }
             if (fuel <= 0f) speed = 0f
             engineAudio.setSpeed(speed)
-            drawWorld(c, w, h)
-            drawTraffic(c, w, h)
-            drawStreetDetails(c, w, h)
-            drawPlayer(c, w, h)
+            Grau3DState.speed = speed
+            Grau3DState.steering = steer
+            Grau3DState.wheelie = wheelie
+            // Cenário, trânsito e moto são renderizados em 3D pelo OpenGL ES.
             drawHud(c, w, h)
             drawControls(c, w, h)
             drawExtraEffects(c, w, h)
