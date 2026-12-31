@@ -123,7 +123,7 @@ class MainActivity : Activity() {
             p.shader = null
             // Sun and soft clouds
             p.color = Color.rgb(255, 225, 145); c.drawCircle(w * .83f, h * .14f, h * .065f, p)
-            p.color = Color.argb(115, Color.WHITE); 
+            p.color = Color.argb(115, 255, 255, 255); 
             for (i in 0..3) {
                 val cx = w * (.12f + i * .22f); val cy = h * (.13f + (i % 2) * .07f)
                 c.drawOval(cx, cy, cx + 90f, cy + 24f, p)
@@ -169,7 +169,7 @@ class MainActivity : Activity() {
                 c.drawLine(w * .75f, y, w * .75f, y + length, p)
                 y += 150f
             }
-            p.color = Color.argb(30, Color.WHITE)
+            p.color = Color.argb(30, 255, 255, 255)
             for (i in 0..18) c.drawCircle((i * 97f) % w, h * (.74f + (i % 4) * .06f), 2f, p)
             // Palm trees along the avenue
             for (i in 0..6) {
