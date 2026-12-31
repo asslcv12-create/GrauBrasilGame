@@ -7,17 +7,72 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import kotlin.concurrent.thread
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import kotlin.math.max
 
 class MainActivity : Activity() {
+    private val engineAudio = EngineAudio()
+    override fun onDestroy() {
+        engineAudio.stop()
+        super.onDestroy()
+    }
+
+    private class EngineAudio {
+        @Volatile private var running = false
+        @Volatile private var speed = 0f
+        private var worker: Thread? = null
+        fun setSpeed(value: Float) { speed = value }
+        fun start() {
+            if (running) return
+            running = true
+            worker = thread(name = "GrauBrasilEngine") {
+                val rate = 22050
+                val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                val track = AudioTrack(AudioManager.STREAM_MUSIC, rate, AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 4096), AudioTrack.MODE_STREAM)
+                val samples = ShortArray(1024)
+                var phase = 0.0
+                try {
+                    track.play()
+                    while (running) {
+                        val v = speed.coerceIn(0f, 180f)
+                        val base = 48.0 + v * 1.65
+                        for (i in samples.indices) {
+                            val rpm = base + if (v > 0f) 12.0 else 0.0
+                            phase += 2.0 * Math.PI * rpm / rate
+                            val pulse = kotlin.math.sin(phase) * 0.55 +
+                                kotlin.math.sin(phase * 2.02) * 0.24 +
+                                kotlin.math.sin(phase * 3.03) * 0.12 +
+                                kotlin.math.sin(phase * 0.5) * 0.09
+                            val volume = if (v > 0f) 0.22 else 0.035
+                            samples[i] = (pulse * volume * Short.MAX_VALUE).toInt().toShort()
+                        }
+                        track.write(samples, 0, samples.size)
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { track.stop() } catch (_: Exception) {}
+                    track.release()
+                }
+            }
+        }
+        fun stop() {
+            running = false
+            worker?.join(400)
+            worker = null
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
-        setContentView(GameView())
+        engineAudio.start()\n        setContentView(GameView())
     }
 
     inner class GameView : View(this@MainActivity) {
@@ -51,6 +106,7 @@ class MainActivity : Activity() {
             val dt = ((now - last).coerceAtMost(50L)) / 1000f
             last = now
             if (speed > 0) roadOffset = (roadOffset + speed * dt * 1.6f) % 150f
+            engineAudio.setSpeed(speed)
             drawWorld(c, w, h)
             drawPlayer(c, w, h)
             drawHud(c, w, h)
@@ -60,58 +116,82 @@ class MainActivity : Activity() {
         }
 
         private fun drawWorld(c: Canvas, w: Float, h: Float) {
-            c.drawColor(Color.rgb(120, 190, 232))
-            p.color = Color.rgb(100, 170, 92)
-            c.drawRect(0f, h * .43f, w, h, p)
-            // distant Brazilian hillside and neighborhood
-            p.color = Color.rgb(68, 128, 76)
+            val sky = android.graphics.LinearGradient(0f, 0f, 0f, h * .7f,
+                Color.rgb(48, 145, 220), Color.rgb(205, 230, 242), android.graphics.Shader.TileMode.CLAMP)
+            p.shader = sky
+            c.drawRect(0f, 0f, w, h, p)
+            p.shader = null
+            // Sun and soft clouds
+            p.color = Color.rgb(255, 225, 145); c.drawCircle(w * .83f, h * .14f, h * .065f, p)
+            p.color = Color.argb(115, Color.WHITE); 
+            for (i in 0..3) {
+                val cx = w * (.12f + i * .22f); val cy = h * (.13f + (i % 2) * .07f)
+                c.drawOval(cx, cy, cx + 90f, cy + 24f, p)
+                c.drawCircle(cx + 22f, cy, 19f, p); c.drawCircle(cx + 48f, cy - 5f, 24f, p)
+            }
+            p.color = Color.rgb(55, 125, 75)
             val hill = Path().apply {
-                moveTo(0f, h * .52f); lineTo(w * .18f, h * .28f); lineTo(w * .37f, h * .49f)
-                lineTo(w * .58f, h * .25f); lineTo(w * .83f, h * .48f); lineTo(w, h * .31f)
-                lineTo(w, h * .65f); lineTo(0f, h * .65f); close()
+                moveTo(0f, h * .53f); lineTo(w * .16f, h * .30f); lineTo(w * .34f, h * .48f)
+                lineTo(w * .56f, h * .27f); lineTo(w * .78f, h * .49f); lineTo(w, h * .32f)
+                lineTo(w, h * .72f); lineTo(0f, h * .72f); close()
             }
             c.drawPath(hill, p)
-            for (i in 0..17) {
-                val x = i * w / 17f
-                val y = h * (.34f + (i % 4) * .045f)
-                p.color = listOf(Color.rgb(218,130,91), Color.rgb(235,190,125), Color.rgb(95,150,170), Color.rgb(224,220,190))[i % 4]
-                c.drawRect(x, y, x + w * .055f, y + h * .16f, p)
-                p.color = Color.rgb(65, 55, 48)
-                p.strokeWidth = 2f
-                c.drawRect(x, y, x + w * .055f, y + h * .16f, p)
-                p.color = Color.rgb(45, 75, 95)
-                c.drawRect(x + w * .012f, y + h * .035f, x + w * .027f, y + h * .075f, p)
-                c.drawRect(x + w * .035f, y + h * .035f, x + w * .05f, y + h * .075f, p)
+            p.color = Color.rgb(75, 165, 95); c.drawRect(0f, h * .48f, w, h, p)
+            // Detailed neighborhood buildings with doors and windows
+            for (i in 0..13) {
+                val x = i * w / 13f - 10f
+                val y = h * (.35f + (i % 4) * .035f)
+                val bw = w * .072f; val bh = h * (.13f + (i % 3) * .035f)
+                p.color = listOf(Color.rgb(218,139,94), Color.rgb(232,194,137), Color.rgb(105,159,177), Color.rgb(220,218,196))[i % 4]
+                c.drawRect(x, y, x + bw, y + bh, p)
+                p.color = Color.rgb(75, 60, 50); p.style = Paint.Style.STROKE; p.strokeWidth = 2f
+                c.drawRect(x, y, x + bw, y + bh, p); p.style = Paint.Style.FILL
+                p.color = Color.rgb(42, 70, 90)
+                for (col in 0..1) for (row in 0..1) {
+                    val wx = x + bw * (.16f + col * .48f); val wy = y + bh * (.16f + row * .34f)
+                    c.drawRect(wx, wy, wx + bw * .22f, wy + bh * .19f, p)
+                }
+                p.color = Color.rgb(100, 65, 42)
+                c.drawRect(x + bw * .42f, y + bh * .68f, x + bw * .64f, y + bh, p)
             }
-            // sidewalks and road
-            p.color = Color.rgb(190, 185, 168); c.drawRect(0f, h * .59f, w, h * .68f, p)
-            p.color = Color.rgb(48, 51, 55); c.drawRect(0f, h * .68f, w, h, p)
-            p.color = Color.rgb(240, 205, 70); p.strokeWidth = 5f
-            c.drawLine(w * .5f, h * .69f, w * .5f, h, p)
-            p.color = Color.WHITE; p.strokeWidth = 4f
-            var y = h * .70f - roadOffset
-            while (y < h) { c.drawLine(w * .25f, y, w * .25f, y + 45f, p); c.drawLine(w * .75f, y, w * .75f, y + 45f, p); y += 150f }
-            // palms and street lights
-            for (i in 0..5) {
-                val x = if (i % 2 == 0) w * .08f else w * .91f
-                val yy = h * (.52f + i * .07f) - (roadOffset * .18f)
-                p.color = Color.rgb(105, 70, 42); p.strokeWidth = 7f
-                c.drawLine(x, yy, x + 5f, yy - 52f, p)
-                p.color = Color.rgb(30, 120, 58)
-                for (a in -2..2) c.drawLine(x + 5f, yy - 52f, x + 5f + a * 18f, yy - 70f + kotlin.math.abs(a) * 5f, p)
+            // Sidewalk, curb and asphalt
+            p.color = Color.rgb(205, 199, 180); c.drawRect(0f, h * .59f, w, h * .70f, p)
+            p.color = Color.rgb(150, 145, 132); c.drawRect(0f, h * .665f, w, h * .70f, p)
+            p.color = Color.rgb(39, 42, 47); c.drawRect(0f, h * .70f, w, h, p)
+            p.color = Color.rgb(240, 198, 55); p.strokeWidth = 5f
+            c.drawLine(w * .5f, h * .70f, w * .5f, h, p)
+            // Perspective lane markings and road texture
+            p.color = Color.rgb(245, 245, 235); p.strokeWidth = 4f
+            var y = h * .72f - roadOffset
+            while (y < h) {
+                val length = 18f + (y / h) * 48f
+                c.drawLine(w * .25f, y, w * .25f, y + length, p)
+                c.drawLine(w * .75f, y, w * .75f, y + length, p)
+                y += 150f
             }
-            // police vehicle in the rear lane
+            p.color = Color.argb(30, Color.WHITE)
+            for (i in 0..18) c.drawCircle((i * 97f) % w, h * (.74f + (i % 4) * .06f), 2f, p)
+            // Palm trees along the avenue
+            for (i in 0..6) {
+                val x = if (i % 2 == 0) w * .075f else w * .925f
+                val yy = h * (.53f + i * .065f) - roadOffset * .18f
+                p.color = Color.rgb(95, 61, 38); p.strokeWidth = 8f
+                c.drawLine(x, yy, x + 4f, yy - 56f, p)
+                p.color = Color.rgb(28, 116, 54); p.strokeWidth = 5f
+                for (a in -3..3) c.drawLine(x + 4f, yy - 56f, x + 4f + a * 17f, yy - 76f + kotlin.math.abs(a) * 7f, p)
+            }
             if (policeActive) {
-                val px = w * .78f
-                val py = h * .57f + (roadOffset * .12f)
-                p.color = Color.WHITE; c.drawRoundRect(px - 42f, py - 20f, px + 42f, py + 22f, 9f, 9f, p)
-                p.color = Color.BLACK; c.drawRect(px - 42f, py + 4f, px + 42f, py + 15f, p)
-                p.color = Color.RED; c.drawRect(px - 20f, py - 27f, px, py - 20f, p)
-                p.color = Color.BLUE; c.drawRect(px, py - 27f, px + 20f, py - 20f, p)
+                val px = w * .80f; val py = h * .59f + roadOffset * .12f
+                p.color = Color.BLACK; c.drawRoundRect(px - 48f, py - 13f, px + 48f, py + 27f, 10f, 10f, p)
+                p.color = Color.WHITE; c.drawRoundRect(px - 45f, py - 22f, px + 45f, py + 18f, 9f, 9f, p)
+                p.color = Color.rgb(35, 45, 65); c.drawRect(px - 18f, py - 20f, px + 24f, py - 2f, p)
+                p.color = Color.BLACK; c.drawRect(px - 45f, py + 5f, px + 45f, py + 14f, p)
+                p.color = Color.RED; c.drawRect(px - 20f, py - 29f, px, py - 22f, p)
+                p.color = Color.BLUE; c.drawRect(px, py - 29f, px + 20f, py - 22f, p)
                 p.color = Color.WHITE; p.textSize = 10f; c.drawText("POLICIA", px - 22f, py + 12f, p)
             }
-            // minimap
-            p.color = Color.argb(220, 18, 25, 32); c.drawRoundRect(16f, 14f, 132f, 106f, 12f, 12f, p)
+            // Minimap
+            p.color = Color.argb(225, 12, 22, 30); c.drawRoundRect(16f, 14f, 132f, 106f, 12f, 12f, p)
             p.color = Color.rgb(95, 105, 108); p.strokeWidth = 8f
             c.drawLine(72f, 24f, 72f, 96f, p); c.drawLine(24f, 60f, 124f, 60f, p)
             p.color = Color.YELLOW; c.drawCircle(72f, 60f, 6f, p)
@@ -121,24 +201,52 @@ class MainActivity : Activity() {
         private fun drawPlayer(c: Canvas, w: Float, h: Float) {
             val x = w * (.50f + steer * .16f)
             val y = h * .79f
+            // Ground shadow
+            p.color = Color.argb(95, 0, 0, 0)
+            c.drawOval(x - 125f, y + 30f, x + 130f, y + 66f, p)
             if (vehicleType == "MOTO") {
-                val bodyColor = listOf(Color.RED, Color.BLUE, Color.YELLOW, Color.CYAN)[vehicleIndex]
-                p.color = Color.BLACK
-                c.drawCircle(x - 55f, y + 20f, 24f, p); c.drawCircle(x + 55f, y + 20f, 24f, p)
-                p.color = Color.LTGRAY; c.drawCircle(x - 55f, y + 20f, 10f, p); c.drawCircle(x + 55f, y + 20f, 10f, p)
-                p.color = bodyColor
-                c.drawRoundRect(x - 70f, y - 25f, x + 50f, y + 8f, 18f, 18f, p)
-                p.color = Color.DKGRAY; p.strokeWidth = 7f
-                c.drawLine(x + 30f, y - 8f, x + 50f, y - 54f, p)
-                c.drawLine(x + 50f, y - 54f, x + 70f, y - 52f, p)
-                p.color = Color.BLACK; c.drawCircle(x + 5f, y - 60f, 19f, p)
-                p.color = helmetColors[helmetIndex]; c.drawCircle(x + 5f, y - 60f, 15f, p)
-                p.color = Color.rgb(30, 30, 35); c.drawLine(x - 8f, y - 43f, x - 28f, y - 8f, p)
+                val bodyColor = listOf(Color.rgb(210,25,35), Color.rgb(25,90,210), Color.rgb(245,180,20), Color.rgb(25,170,190))[vehicleIndex]
+                // Tires, rims and spokes
+                for (wx in listOf(x - 62f, x + 62f)) {
+                    p.color = Color.rgb(12, 14, 17); c.drawCircle(wx, y + 22f, 29f, p)
+                    p.color = Color.rgb(145, 155, 160); p.style = Paint.Style.STROKE; p.strokeWidth = 5f
+                    c.drawCircle(wx, y + 22f, 19f, p); p.strokeWidth = 2f
+                    for (a in 0..7) {
+                        val ang = a * Math.PI / 4.0
+                        c.drawLine(wx, y + 22f, wx + (17f * kotlin.math.cos(ang)).toFloat(), y + 22f + (17f * kotlin.math.sin(ang)).toFloat(), p)
+                    }
+                    p.style = Paint.Style.FILL; p.color = Color.rgb(205, 210, 215); c.drawCircle(wx, y + 22f, 5f, p)
+                }
+                // Frame, engine and exhaust
+                p.color = Color.rgb(160, 165, 170); p.strokeWidth = 8f
+                c.drawLine(x - 62f, y + 22f, x - 10f, y - 18f, p)
+                c.drawLine(x - 10f, y - 18f, x + 62f, y + 22f, p)
+                c.drawLine(x + 62f, y + 22f, x + 28f, y - 28f, p)
+                p.color = Color.rgb(48, 52, 58); c.drawRoundRect(x - 19f, y - 17f, x + 22f, y + 20f, 8f, 8f, p)
+                p.color = Color.rgb(110, 115, 120); c.drawRoundRect(x + 16f, y + 3f, x + 78f, y + 13f, 5f, 5f, p)
+                p.color = bodyColor; c.drawRoundRect(x - 55f, y - 39f, x + 42f, y - 12f, 14f, 14f, p)
+                c.drawRoundRect(x - 43f, y - 49f, x + 8f, y - 35f, 8f, 8f, p)
+                // Front fork, handlebar and headlight
+                p.color = Color.rgb(190, 195, 200); p.strokeWidth = 6f
+                c.drawLine(x + 30f, y - 20f, x + 62f, y + 18f, p)
+                c.drawLine(x + 28f, y - 43f, x + 58f, y - 48f, p)
+                p.color = Color.rgb(255, 240, 165); c.drawCircle(x + 39f, y - 35f, 7f, p)
+                // Rider body and arms
+                p.color = Color.rgb(28, 35, 45)
+                c.drawRoundRect(x - 25f, y - 94f, x + 17f, y - 42f, 13f, 13f, p)
+                p.color = Color.rgb(220, 175, 135)
+                c.drawLine(x - 12f, y - 82f, x + 26f, y - 47f, p); c.drawLine(x + 10f, y - 82f, x + 48f, y - 48f, p)
+                p.color = Color.rgb(30, 30, 35); c.drawCircle(x + 3f, y - 112f, 23f, p)
+                p.color = helmetColors[helmetIndex]; c.drawArc(x - 20f, y - 135f, x + 26f, y - 89f, 180f, 180f, true, p)
+                p.color = Color.rgb(30, 35, 40); c.drawRoundRect(x + 8f, y - 111f, x + 28f, y - 102f, 4f, 4f, p)
             } else {
-                p.color = Color.BLACK; c.drawCircle(x - 65f, y + 20f, 20f, p); c.drawCircle(x + 65f, y + 20f, 20f, p)
-                p.color = listOf(Color.RED, Color.BLUE, Color.YELLOW, Color.GRAY)[vehicleIndex]
-                c.drawRoundRect(x - 105f, y - 50f, x + 105f, y + 10f, 18f, 18f, p)
-                p.color = Color.rgb(160, 215, 235); c.drawRoundRect(x - 45f, y - 82f, x + 52f, y - 45f, 10f, 10f, p)
+                p.color = Color.rgb(12, 14, 17); c.drawCircle(x - 70f, y + 22f, 23f, p); c.drawCircle(x + 70f, y + 22f, 23f, p)
+                p.color = Color.rgb(155, 160, 165); c.drawCircle(x - 70f, y + 22f, 10f, p); c.drawCircle(x + 70f, y + 22f, 10f, p)
+                p.color = listOf(Color.rgb(205,30,40), Color.rgb(30,90,205), Color.rgb(225,165,25), Color.rgb(100,110,120))[vehicleIndex]
+                c.drawRoundRect(x - 112f, y - 53f, x + 112f, y + 13f, 18f, 18f, p)
+                p.color = Color.rgb(35, 55, 70); c.drawRoundRect(x - 53f, y - 85f, x + 58f, y - 48f, 10f, 10f, p)
+                p.color = Color.rgb(255, 245, 180); c.drawCircle(x - 98f, y - 20f, 7f, p); c.drawCircle(x + 98f, y - 20f, 7f, p)
+                p.color = Color.rgb(185, 25, 25); c.drawRect(x - 105f, y - 2f, x - 85f, y + 5f, p); c.drawRect(x + 85f, y - 2f, x + 105f, y + 5f, p)
             }
         }
 
