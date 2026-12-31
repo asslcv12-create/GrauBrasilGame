@@ -131,10 +131,44 @@ class Grau3DRenderer : GLSurfaceView.Renderer {
             }
         }
     }
+    // Rodas redondas com pneus segmentados, cubo e aro metálico.
     private fun wheel(x:Float,y:Float,z:Float,r:Float) {
-        box(x,y,z,0.42f,0.78f,0.20f,0.035f,0.04f,0.045f)
-        box(x,y,z+0.11f,0.18f,0.48f,0.08f,0.55f,0.58f,0.62f)
+        val n=20
+        for(i in 0 until n) {
+            val a=i*2f*Math.PI.toFloat()/n; val b=(i+1)*2f*Math.PI.toFloat()/n
+            val y1=y+kotlin.math.cos(a)*r; val z1=z+kotlin.math.sin(a)*r
+            val y2=y+kotlin.math.cos(b)*r; val z2=z+kotlin.math.sin(b)*r
+            val x0=x-0.11f; val x1=x+0.11f
+            triangle(x0,y1,z1,x1,y1,z1,x1,y2,z2,0.025f,0.027f,0.03f)
+            triangle(x0,y1,z1,x1,y2,z2,x0,y2,z2,0.018f,0.020f,0.023f)
+            triangle(x0,y,z,x0,y2,z2,x0,y1,z1,0.12f,0.13f,0.14f)
+            triangle(x1,y,z,x1,y1,z1,x1,y2,z2,0.52f,0.54f,0.56f)
+        }
+        cylinderX(x,y,z,0.205f,0.23f,0.50f,0.53f,0.56f)
+        cylinderX(x,y,z,0.075f,0.245f,0.78f,0.80f,0.82f)
     }
+    private fun cylinderX(x:Float,y:Float,z:Float,r:Float,w:Float,cr:Float,cg:Float,cb:Float) {
+        val n=20
+        for(i in 0 until n) {
+            val a=i*2f*Math.PI.toFloat()/n; val b=(i+1)*2f*Math.PI.toFloat()/n
+            val y1=y+kotlin.math.cos(a)*r; val z1=z+kotlin.math.sin(a)*r
+            val y2=y+kotlin.math.cos(b)*r; val z2=z+kotlin.math.sin(b)*r
+            val x0=x-w/2f; val x1=x+w/2f
+            triangle(x0,y1,z1,x1,y1,z1,x1,y2,z2,cr,cg,cb)
+            triangle(x0,y1,z1,x1,y2,z2,x0,y2,z2,cr*.82f,cg*.82f,cb*.82f)
+        }
+    }
+    private fun triangle(ax:Float,ay:Float,az:Float,bx:Float,by:Float,bz:Float,cx:Float,cy:Float,cz:Float,r:Float,g:Float,b:Float) {
+        val data=floatArrayOf(ax,ay,az,bx,by,bz,cx,cy,cz)
+        val pos=GLES20.glGetAttribLocation(program,"aPosition")
+        val buf=ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        buf.put(data).position(0)
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program,"uMVP"),1,false,projectionViewModel(),0)
+        GLES20.glUniform4f(GLES20.glGetUniformLocation(program,"uColor"),r,g,b,1f)
+        GLES20.glEnableVertexAttribArray(pos); GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,0,buf)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,3); GLES20.glDisableVertexAttribArray(pos)
+    }
+    private fun projectionViewModel():FloatArray { val out=FloatArray(16); Matrix.multiplyMM(out,0,projection,0,view,0); return out }
     private fun car(x:Float,y:Float,z:Float,r:Float,g:Float,b:Float) {
         box(x,y,z,1.55f,0.65f,2.5f,r,g,b)
         box(x,y+0.48f,z-0.1f,1.25f,0.42f,1.15f,0.12f,0.22f,0.29f)
