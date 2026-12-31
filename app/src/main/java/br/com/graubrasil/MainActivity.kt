@@ -107,6 +107,15 @@ class MainActivity : Activity() {
         private var fuel = 100f
         private var bestCombo = 0
         private var crashFlash = 0f
+        private var xp = 0
+        private var playerLevel = 1
+        private var combo = 0
+        private var hornFlash = 0f
+        private var raceMode = false
+        private var raceTime = 0f
+        private var raceBest = 0f
+        private var checkpoint = 0
+        private var rewardClaimed = false
         private val missions = listOf("Faça 3 graus", "Alcance 120 km/h", "Passeie por 30 segundos", "Faça 5 graus sem cair", "Fuja da polícia")
         private var roadOffset = 0f
         private var last = System.currentTimeMillis()
@@ -129,6 +138,9 @@ class MainActivity : Activity() {
                 trafficOffset = (trafficOffset + speed * dt * 1.2f) % 900f
             }
             if (crashFlash > 0f) crashFlash = (crashFlash - dt).coerceAtLeast(0f)
+            if (hornFlash > 0f) hornFlash = (hornFlash - dt).coerceAtLeast(0f)
+            if (raceMode) { raceTime += dt; if (raceTime >= 60f) { raceMode = false; if (raceBest == 0f || raceTime < raceBest) raceBest = raceTime; money += 1200; xp += 250; Toast.makeText(context, "Corrida concluída! +R$ 1.200", Toast.LENGTH_SHORT).show() } }
+            if (xp >= playerLevel * 500) { xp -= playerLevel * 500; playerLevel++; money += 750; Toast.makeText(context, "Nível $playerLevel alcançado! +R$ 750", Toast.LENGTH_SHORT).show() }
             if (fuel <= 0f) speed = 0f
             engineAudio.setSpeed(speed)
             drawWorld(c, w, h)
@@ -140,7 +152,8 @@ class MainActivity : Activity() {
             drawExtraEffects(c, w, h)
             drawWeather(c, w, h)
             drawDashboard(c, w, h)
-            if (wheelie && speed > 0) { points += (dt * speed / 30f).toInt(); if (missionActive && (missionIndex == 0 || missionIndex == 3)) missionProgress++ }
+            drawNewEffects(c, w, h)
+            if (wheelie && speed > 0) { val earned = (dt * speed / 30f).toInt(); points += earned; xp += earned; combo++; bestCombo = max(bestCombo, combo); if (missionActive && (missionIndex == 0 || missionIndex == 3)) missionProgress++ } else combo = 0
             if (missionActive && missionIndex == 1 && speed >= 120f) missionProgress++
             if (missionActive && missionIndex == 2) missionProgress++
             if (missionActive && missionIndex == 4 && wanted > 0 && speed > 50f) missionProgress++
@@ -378,6 +391,8 @@ class MainActivity : Activity() {
             p.color=Color.rgb(90,220,145); c.drawRoundRect(w*.345f,h*.21f,w*.345f+(w*.29f)*(missionProgress.coerceAtMost(100)/100f),h*.225f,8f,8f,p)
             p.color=Color.WHITE; p.textSize=13f
             c.drawText("Combustível ${fuel.toInt()}%  •  ${"%.2f".format(distanceKm)} km  •  Garagem Lv.$garageLevel",148f,124f,p)
+            p.color=Color.argb(205,8,14,22); c.drawRoundRect(w*.72f,h*.48f,w*.98f,h*.55f,10f,10f,p); p.color=Color.WHITE; p.textSize=12f; c.drawText("NÍVEL $playerLevel  •  XP $xp/${playerLevel*500}",w*.735f,h*.525f,p)
+            if(raceMode) { p.color=Color.YELLOW; p.textSize=16f; c.drawText("CORRIDA: ${raceTime.toInt()}s / 60s",w*.72f,h*.58f,p) }
             if(showOwnerPanel && admin) { p.color=Color.argb(240,8,15,25); c.drawRoundRect(w*.68f,h*.31f,w*.985f,h*.59f,18f,18f,p); p.color=Color.YELLOW; p.textSize=h*.03f; c.drawText("PAINEL DO DONO",w*.70f,h*.355f,p); p.color=Color.WHITE; p.textSize=h*.024f; c.drawText("Dinheiro: R$ $money",w*.70f,h*.40f,p); c.drawText("Velocidade livre: 180 km/h",w*.70f,h*.445f,p); c.drawText("Poderes especiais habilitados",w*.70f,h*.49f,p); c.drawText("Estrelas: $stars",w*.70f,h*.535f,p) }
         }
 
@@ -391,6 +406,10 @@ class MainActivity : Activity() {
             addButton(c, "NOITE", 718f, top + 45f, 793f, top + 82f)
             addButton(c, "TRÂNSITO", 801f, top + 45f, 895f, top + 82f)
             addButton(c, "GARAGEM", 903f, top + 45f, 995f, top + 82f)
+            addButton(c, "POSTO", 635f, top + 90f, 710f, top + 127f)
+            addButton(c, "BUZINA", 718f, top + 90f, 793f, top + 127f)
+            addButton(c, "CORRIDA", 801f, top + 90f, 895f, top + 127f)
+            addButton(c, "SALVAR", 903f, top + 90f, 995f, top + 127f)
             addButton(c, "CNH", 400f, top, 455f, top + 38f)
             addButton(c, "POLICIA", 460f, top, 545f, top + 38f)
             addButton(c, "DONO", 550f, top, 625f, top + 38f)
@@ -415,7 +434,7 @@ class MainActivity : Activity() {
             c.drawText(label, l + (r - l - tw) / 2f, t + (b - t) / 2f + 5f, p)
         }
 
-        override fun onTouchEvent(e: MotionEvent): Boolean {
+        private fun drawNewEffects(c: Canvas, w: Float, h: Float) {\n            if (hornFlash > 0f) { p.color=Color.argb((hornFlash*150).toInt(),255,245,120); p.textSize=28f; p.textAlign=Paint.Align.CENTER; c.drawText("BEEP!",w*.5f,h*.66f,p); p.textAlign=Paint.Align.LEFT }\n            if (combo > 4) { p.color=Color.rgb(255,215,55); p.textSize=22f; c.drawText("GRAU x$combo",w*.42f,h*.72f,p) }\n        }\n\n        override fun onTouchEvent(e: MotionEvent): Boolean {
             val hit = buttons.entries.firstOrNull { it.value.contains(e.x, e.y) }?.key
             if (e.action == MotionEvent.ACTION_DOWN || e.action == MotionEvent.ACTION_MOVE) {
                 when (hit) {
