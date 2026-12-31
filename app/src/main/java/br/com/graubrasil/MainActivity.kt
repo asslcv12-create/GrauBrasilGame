@@ -92,6 +92,13 @@ class MainActivity : Activity() {
         private var policeActive = true
         private var wanted = 0
         private var steer = 0f
+        private var missionIndex = 0
+        private var missionProgress = 0
+        private var missionActive = false
+        private var nitro = false
+        private var showOwnerPanel = false
+        private var stars = 0
+        private val missions = listOf("Faça 3 graus", "Alcance 120 km/h", "Passeie por 30 segundos", "Faça 5 graus sem cair", "Fuja da polícia")
         private var roadOffset = 0f
         private var last = System.currentTimeMillis()
         private val motos = listOf("CG 160", "XRE 300", "MT-07", "BIZ 125")
@@ -112,7 +119,12 @@ class MainActivity : Activity() {
             drawPlayer(c, w, h)
             drawHud(c, w, h)
             drawControls(c, w, h)
-            if (wheelie && speed > 0) points += (dt * speed / 30f).toInt()
+            drawExtraEffects(c, w, h)
+            if (wheelie && speed > 0) { points += (dt * speed / 30f).toInt(); if (missionActive && (missionIndex == 0 || missionIndex == 3)) missionProgress++ }
+            if (missionActive && missionIndex == 1 && speed >= 120f) missionProgress++
+            if (missionActive && missionIndex == 2) missionProgress++
+            if (missionActive && missionIndex == 4 && wanted > 0 && speed > 50f) missionProgress++
+            if (missionActive && missionProgress >= 100) { missionActive = false; money += 2500; points += 500; stars++; Toast.makeText(context, "Missão concluída! +R$ 2.500", Toast.LENGTH_SHORT).show() }
             postInvalidateDelayed(33)
         }
 
@@ -251,6 +263,12 @@ class MainActivity : Activity() {
             }
         }
 
+        private fun drawExtraEffects(c: Canvas, w: Float, h: Float) {
+            if (nitro) { p.color = Color.argb(100,40,190,255); c.drawCircle(w*.5f,h*.88f,h*.12f,p); p.color = Color.rgb(120,225,255); p.strokeWidth=h*.008f; c.drawLine(w*.42f,h*.88f,w*.30f,h*.93f,p); c.drawLine(w*.58f,h*.88f,w*.70f,h*.93f,p) }
+            if (speed > 100f) { p.color=Color.argb(85,255,255,255); for(i in 0..12) { val x=(i*w/13f+roadOffset*2f)%w; c.drawLine(x,h*.68f,x-18f,h*.78f,p) } }
+            if (admin) { p.color=Color.argb(35,255,215,0); c.drawRect(0f,0f,w,h,p) }
+        }
+
         private fun drawHud(c: Canvas, w: Float, h: Float) {
             p.color = Color.WHITE; p.textSize = 18f
             c.drawText("GRAU BRASIL  •  OFFLINE", 148f, 34f, p)
@@ -260,6 +278,11 @@ class MainActivity : Activity() {
             c.drawText("CNH Moto: ${if (motoLicense) "OK" else "PENDENTE"}  |  CNH Carro: ${if (carLicense) "OK" else "PENDENTE"}", 148f, 102f, p)
             if (admin) c.drawText("PODERES DO DONO ATIVOS", w * .68f, 32f, p)
             if (policeActive && wanted > 0) c.drawText("PROCURADO • MULTA R$ 250", w * .68f, 55f, p)
+            p.color=Color.argb(225,10,18,28); c.drawRoundRect(w*.32f,h*.12f,w*.66f,h*.25f,18f,18f,p)
+            p.color=Color.rgb(255,210,55); p.textSize=h*.027f; c.drawText("MISSÃO ESPECIAL ${missionIndex+1}/5",w*.345f,h*.16f,p)
+            p.color=Color.WHITE; p.textSize=h*.023f; c.drawText(if(missionActive) missions[missionIndex] else "Toque em MISSÃO para começar",w*.345f,h*.195f,p)
+            p.color=Color.rgb(90,220,145); c.drawRoundRect(w*.345f,h*.21f,w*.345f+(w*.29f)*(missionProgress.coerceAtMost(100)/100f),h*.225f,8f,8f,p)
+            if(showOwnerPanel && admin) { p.color=Color.argb(240,8,15,25); c.drawRoundRect(w*.68f,h*.31f,w*.985f,h*.59f,18f,18f,p); p.color=Color.YELLOW; p.textSize=h*.03f; c.drawText("PAINEL DO DONO",w*.70f,h*.355f,p); p.color=Color.WHITE; p.textSize=h*.024f; c.drawText("Dinheiro: R$ $money",w*.70f,h*.40f,p); c.drawText("Velocidade livre: 180 km/h",w*.70f,h*.445f,p); c.drawText("Poderes especiais habilitados",w*.70f,h*.49f,p); c.drawText("Estrelas: $stars",w*.70f,h*.535f,p) }
         }
 
         private fun drawControls(c: Canvas, w: Float, h: Float) {
@@ -271,6 +294,9 @@ class MainActivity : Activity() {
             addButton(c, "CNH", 400f, top, 455f, top + 38f)
             addButton(c, "POLICIA", 460f, top, 545f, top + 38f)
             addButton(c, "DONO", 550f, top, 625f, top + 38f)
+            addButton(c, "MISSÃO", 635f, top, 720f, top + 38f)
+            addButton(c, "NITRO", 725f, top, 800f, top + 38f)
+            if(admin) { addButton(c, "PAINEL", 810f, top, 885f, top + 38f); addButton(c, "+GRANA", 895f, top, 980f, top + 38f) }
             addButton(c, "ESQ", 22f, h * .82f, 105f, h * .96f)
             addButton(c, "DIR", 115f, h * .82f, 198f, h * .96f)
             addButton(c, "TROCAR", 22f, h * .64f, 125f, h * .77f)
@@ -298,13 +324,17 @@ class MainActivity : Activity() {
                     "ESQ" -> steer = -1f
                     "DIR" -> steer = 1f
                     "GRAU" -> if (vehicleType == "MOTO" && speed > 5f) { wheelie = true; points += 1 }
+                    "MISSÃO" -> { missionIndex=(missionIndex+1)%missions.size; missionProgress=0; missionActive=true; Toast.makeText(context,"Missão: ${missions[missionIndex]}",Toast.LENGTH_SHORT).show() }
+                    "NITRO" -> { nitro=!nitro; if(nitro) speed=(speed+45f).coerceAtMost(220f) }
+                    "PAINEL" -> { showOwnerPanel=!showOwnerPanel }
+                    "+GRANA" -> { if(admin) { money+=100000; stars+=10; Toast.makeText(context,"Bônus do dono aplicado!",Toast.LENGTH_SHORT).show() } }
                     "MOTO" -> { vehicleType = "MOTO"; speed = 0f }
                     "CARRO" -> { vehicleType = "CARRO"; speed = 0f; wheelie = false }
                     "CAPACETE" -> { helmetIndex = (helmetIndex + 1) % helmets.size; Toast.makeText(context, "Capacete: ${helmets[helmetIndex]}", Toast.LENGTH_SHORT).show() }
                     "TROCAR" -> { vehicleIndex = (vehicleIndex + 1) % 4; Toast.makeText(context, "Veiculo alterado", Toast.LENGTH_SHORT).show() }
                     "CNH" -> if (vehicleType == "MOTO") { motoLicense = true } else { carLicense = true }
                     "POLICIA" -> { policeActive = !policeActive; wanted = if (policeActive) 1 else 0; if (policeActive) money = max(0, money - 250) }
-                    "DONO" -> { admin = !admin; if (admin) { speed = 180f; money += 5000 } }
+                    "DONO" -> { admin=!admin; if(admin) { speed=180f; money+=5000; showOwnerPanel=true; Toast.makeText(context,"Painel e poderes do dono liberados!",Toast.LENGTH_SHORT).show() } else showOwnerPanel=false }
                 }
                 invalidate(); return true
             }
