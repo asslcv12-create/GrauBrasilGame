@@ -434,7 +434,22 @@ class MainActivity : Activity() {
             c.drawText(label, l + (r - l - tw) / 2f, t + (b - t) / 2f + 5f, p)
         }
 
-        private fun drawNewEffects(c: Canvas, w: Float, h: Float) {\n            if (hornFlash > 0f) { p.color=Color.argb((hornFlash*150).toInt(),255,245,120); p.textSize=28f; p.textAlign=Paint.Align.CENTER; c.drawText("BEEP!",w*.5f,h*.66f,p); p.textAlign=Paint.Align.LEFT }\n            if (combo > 4) { p.color=Color.rgb(255,215,55); p.textSize=22f; c.drawText("GRAU x$combo",w*.42f,h*.72f,p) }\n        }\n\n        override fun onTouchEvent(e: MotionEvent): Boolean {
+        private fun drawNewEffects(c: Canvas, w: Float, h: Float) {
+            if (hornFlash > 0f) {
+                p.color = Color.argb((hornFlash * 150).toInt(), 255, 245, 120)
+                p.textSize = 28f
+                p.textAlign = Paint.Align.CENTER
+                c.drawText("BEEP!", w * .5f, h * .66f, p)
+                p.textAlign = Paint.Align.LEFT
+            }
+            if (combo > 4) {
+                p.color = Color.rgb(255, 215, 55)
+                p.textSize = 22f
+                c.drawText("GRAU x$combo", w * .42f, h * .72f, p)
+            }
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
             val hit = buttons.entries.firstOrNull { it.value.contains(e.x, e.y) }?.key
             if (e.action == MotionEvent.ACTION_DOWN || e.action == MotionEvent.ACTION_MOVE) {
                 when (hit) {
