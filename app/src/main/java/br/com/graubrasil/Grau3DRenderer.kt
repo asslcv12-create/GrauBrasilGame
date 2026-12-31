@@ -76,6 +76,8 @@ class Grau3DRenderer : GLSurfaceView.Renderer {
                 val height=2.4f+(i%4)*0.65f
                 box(x,height/2f,z-1.8f,2.6f,height,3.2f,
                     if(i%2==0) 0.72f else 0.62f,if(i%3==0) 0.39f else 0.56f,0.34f)
+                box(x,height+0.08f,z-1.8f,2.75f,0.16f,3.35f,0.28f,0.20f,0.18f)
+                for(row in 0..2) for(col in 0..1) box(x+side*(col*0.82f-0.38f),0.55f+row*0.62f,z-0.14f,0.42f,0.38f,0.10f,0.12f,0.28f,0.38f)
                 for(win in 0..2) box(x+side*0.25f,height*.35f,z-0.12f,0.22f,0.28f,0.08f,0.18f,0.32f,0.39f)
                 box(x-side*0.62f,height+0.9f,z-1.8f,0.10f,1.8f,0.10f,0.23f,0.22f,0.18f)
             }
@@ -88,18 +90,26 @@ class Grau3DRenderer : GLSurfaceView.Renderer {
         }
         // Moto do jogador: rodas, quadro, tanque, banco, guidão e piloto.
         val lean=steering*0.20f
-        wheel(-0.43f,0.55f,1.1f,0.34f)
-        wheel(0.43f,0.55f,1.1f,0.34f)
-        box(0f,0.83f,1.1f,0.95f,0.20f,0.26f,0.12f,0.13f,0.15f)
-        box(0f,1.05f,0.65f,0.68f,0.36f,0.48f,0.78f,0.035f,0.06f)
-        box(0f,1.28f,1.16f,0.52f,0.14f,0.45f,0.07f,0.08f,0.1f)
+        val frontLift=if(wheelie) 0.82f else 0f
+        wheel(0f,0.55f,1.18f,0.34f)
+        wheel(0f,0.55f+frontLift,-0.72f,0.34f)
+        box(0f,0.83f,0.20f,0.20f,0.22f,1.20f,0.12f,0.13f,0.15f)
+        box(0f,0.90f,0.55f,0.52f,0.46f,0.62f,0.22f,0.24f,0.27f)
+        box(0f,1.05f,-0.12f,0.68f,0.36f,0.70f,0.78f,0.035f,0.06f)
+        box(0f,1.28f,0.88f,0.54f,0.14f,0.62f,0.07f,0.08f,0.1f)
         box(0f,1.58f,0.60f,0.43f,0.55f,0.34f,0.08f,0.10f,0.14f)
         box(0f,1.98f,0.57f,0.34f,0.34f,0.34f,0.035f,0.04f,0.05f)
-        box(0f,2.12f,0.76f,0.38f,0.12f,0.14f,0.9f,0.08f,0.05f)
-        box(-0.42f,1.82f,0.72f,0.13f,0.5f,0.15f,0.08f,0.10f,0.14f)
-        box(0.42f,1.82f,0.72f,0.13f,0.5f,0.15f,0.08f,0.10f,0.14f)
+        box(0f,2.12f,-0.34f,0.58f,0.10f,0.12f,0.9f,0.08f,0.05f)
+        box(-0.15f,0.82f+frontLift*0.48f,-0.52f,0.09f,0.78f,0.09f,0.72f,0.73f,0.75f)
+        box(0.15f,0.82f+frontLift*0.48f,-0.52f,0.09f,0.78f,0.09f,0.72f,0.73f,0.75f)
+        box(0f,0.72f,1.48f,0.13f,0.13f,0.62f,0.55f,0.57f,0.60f)
+        box(-0.42f,1.82f,-0.25f,0.13f,0.5f,0.15f,0.08f,0.10f,0.14f)
+        box(0.42f,1.82f,-0.25f,0.13f,0.5f,0.15f,0.08f,0.10f,0.14f)
         // Viatura e postes ao longe
         car(5.2f,0.48f,-17f,0.04f,0.05f,0.07f)
+        val siren=if((frame.toInt()/8)%2==0) 1f else 0.15f
+        box(5.2f,1.02f,-17f,0.48f,0.12f,0.18f,0.10f,0.18f,1f*siren)
+        box(4.95f,1.02f,-17f,0.18f,0.14f,0.20f,1f,0.08f,0.06f)
         for(i in 0..7) {
             val z=-i*7f-2f
             for(side in listOf(-1f,1f)) {
